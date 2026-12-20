@@ -1,7 +1,14 @@
 {
-  "screen.parallaxpanorama.title": "Настройки Parallax Panorama",
-  "option.parallaxpanorama.strength": "Реакция на мышь: %s%%",
-  "option.parallaxpanorama.x_direction": "Направление по X: %s",
-  "option.parallaxpanorama.y_direction": "Направление по Y: %s",
-  "option.parallaxpanorama.reset": "Сбросить настройки"
+  "screen.parallaxpanorama.title": "Parallax Panorama",
+  "option.parallaxpanorama.preview": "Подвигайте мышью, чтобы увидеть эффект",
+  "option.parallaxpanorama.menu": "Эффект виден в главном меню",
+  "option.parallaxpanorama.disabled": "Реакция на мышь отключена",
+  "option.parallaxpanorama.zero": "Увеличьте силу эффекта выше 0%",
+  "option.parallaxpanorama.enabled": "Реакция на мышь",
+  "option.parallaxpanorama.strength": "Сила эффекта: %s%%",
+  "option.parallaxpanorama.invert_x": "?? ???????????",
+  "option.parallaxpanorama.invert_y": "?? ?????????",
+  "option.parallaxpanorama.reset": "По умолчанию",
+  "option.parallaxpanorama.normal": "??????",
+  "option.parallaxpanorama.reverse": "????????"
 }

@@ -1,7 +1,14 @@
 {
-  "screen.parallaxpanorama.title": "Parallax Panorama Settings",
-  "option.parallaxpanorama.strength": "Mouse reaction: %s%%",
-  "option.parallaxpanorama.x_direction": "Horizontal direction: %s",
-  "option.parallaxpanorama.y_direction": "Vertical direction: %s",
-  "option.parallaxpanorama.reset": "Reset to defaults"
+  "screen.parallaxpanorama.title": "Parallax Panorama",
+  "option.parallaxpanorama.preview": "Move the mouse to preview the effect",
+  "option.parallaxpanorama.menu": "The effect appears in the main menu",
+  "option.parallaxpanorama.disabled": "Mouse movement is ignored",
+  "option.parallaxpanorama.zero": "Raise the strength above 0%",
+  "option.parallaxpanorama.enabled": "Mouse parallax",
+  "option.parallaxpanorama.strength": "Strength: %s%%",
+  "option.parallaxpanorama.invert_x": "Horizontal movement",
+  "option.parallaxpanorama.invert_y": "Vertical movement",
+  "option.parallaxpanorama.reset": "Reset to defaults",
+  "option.parallaxpanorama.normal": "Normal",
+  "option.parallaxpanorama.reverse": "Reversed"
 }

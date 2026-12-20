@@ -2,112 +2,61 @@ package com.example.parallaxpanorama;
 
 import com.example.parallaxpanorama.config.ParallaxConfig;
 import com.mojang.blaze3d.platform.Window;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.Mth;
 
-public final class MouseParallax {
-
-    public static final MouseParallax INSTANCE = new MouseParallax();
-
-    private static final double MAX_YAW_OFFSET_DEG = 4.8;
-    private static final double MAX_PITCH_OFFSET_DEG = 2.7;
-
+public final class MouseParallax implements ClientModInitializer {
+    private static final double MAX_YAW = 4.8;
+    private static final double MAX_PITCH = 2.7;
     private static final double SMOOTHING_SPEED = 7.0;
 
-    private double currentYawOffset = 0.0;
-    private double currentPitchOffset = 0.0;
+    private static double yaw;
+    private static double pitch;
+    private static long lastFrame;
 
-    private long lastNanoTime = -1L;
-
-    private MouseParallax() {
+    @Override
+    public void onInitializeClient() {
+        ParallaxConfig.INSTANCE.load(FabricLoader.getInstance().getConfigDir());
     }
 
-    public double getYawOffset() {
-        return currentYawOffset;
+    public static float yawOffset() {
+        return (float) yaw;
     }
 
-    public double getPitchOffset() {
-        return currentPitchOffset;
+    public static float pitchOffset() {
+        return (float) pitch;
     }
 
-    public void tick() {
-        long now = System.nanoTime();
-
-        double deltaSeconds;
-
-        if (lastNanoTime < 0) {
-            deltaSeconds = 0.0;
-        } else {
-            deltaSeconds = (now - lastNanoTime) / 1_000_000_000.0;
+    public static void tick() {
+        ParallaxConfig config = ParallaxConfig.INSTANCE;
+        if (!config.enabled || config.strength == 0) {
+            yaw = pitch = 0;
+            lastFrame = 0;
+            return;
         }
 
-        lastNanoTime = now;
+        long now = System.nanoTime();
+        long elapsed = now - lastFrame;
+        if (lastFrame == 0 || elapsed > 1_000_000_000L) {
+            // Start centered when returning from a world or a long pause.
+            lastFrame = now;
+            yaw = pitch = 0;
+            return;
+        }
+        lastFrame = now;
 
-        deltaSeconds = Mth.clamp(deltaSeconds, 0.0, 0.25);
-
-        double[] normalized = normalizedMouseOffset();
-
-        double targetYaw =
-                normalized[0]
-                        * MAX_YAW_OFFSET_DEG
-                        * ParallaxConfig.getStrength()
-                        * ParallaxConfig.getXDirection();
-
-        double targetPitch =
-                normalized[1]
-                        * MAX_PITCH_OFFSET_DEG
-                        * ParallaxConfig.getStrength()
-                        * ParallaxConfig.getYDirection();
-
-        double factor =
-                1.0 - Math.exp(-SMOOTHING_SPEED * deltaSeconds);
-
-        currentYawOffset = Mth.lerp(
-                factor,
-                currentYawOffset,
-                targetYaw
-        );
-
-        currentPitchOffset = Mth.lerp(
-                factor,
-                currentPitchOffset,
-                targetPitch
-        );
-    }
-
-    private double[] normalizedMouseOffset() {
         Minecraft client = Minecraft.getInstance();
         Window window = client.getWindow();
+        double x = normalize(client.mouseHandler.getScaledXPos(window), window.getGuiScaledWidth());
+        double y = normalize(client.mouseHandler.getScaledYPos(window), window.getGuiScaledHeight());
+        double seconds = Math.min(elapsed * 1e-9, 0.25);
+        double factor = 1 - Math.exp(-SMOOTHING_SPEED * seconds);
+        yaw += (x * MAX_YAW * config.strength * config.xDirection - yaw) * factor;
+        pitch += (y * MAX_PITCH * config.strength * config.yDirection - pitch) * factor;
+    }
 
-        double scaledWidth = window.getGuiScaledWidth();
-        double scaledHeight = window.getGuiScaledHeight();
-
-        double mouseX =
-                client.mouseHandler.xpos()
-                        * scaledWidth
-                        / window.getScreenWidth();
-
-        double mouseY =
-                client.mouseHandler.ypos()
-                        * scaledHeight
-                        / window.getScreenHeight();
-
-        double centerX = scaledWidth / 2.0;
-        double centerY = scaledHeight / 2.0;
-
-        double normX =
-                centerX == 0
-                        ? 0.0
-                        : (mouseX - centerX) / centerX;
-
-        double normY =
-                centerY == 0
-                        ? 0.0
-                        : (mouseY - centerY) / centerY;
-
-        return new double[] {
-                Mth.clamp(normX, -1.0, 1.0),
-                Mth.clamp(normY, -1.0, 1.0)
-        };
+    private static double normalize(double position, int size) {
+        return size > 0 && Double.isFinite(position) ? Math.clamp(2 * position / size - 1, -1.0, 1.0) : 0;
     }
 }

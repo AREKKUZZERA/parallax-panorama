@@ -1,171 +1,89 @@
 package com.example.parallaxpanorama.config;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 
 public final class ParallaxConfig {
+    public static final ParallaxConfig INSTANCE = new ParallaxConfig();
+    public static final double MAX_STRENGTH = 2;
 
-    private static final String KEY_STRENGTH = "strength";
-    private static final String KEY_X_DIRECTION = "x_direction";
-    private static final String KEY_Y_DIRECTION = "y_direction";
+    public boolean enabled;
+    public double strength;
+    public int xDirection;
+    public int yDirection;
 
-    private static final double DEFAULT_STRENGTH = 1.0;
-    private static final double MIN_STRENGTH = 0.0;
-    private static final double MAX_STRENGTH = 2.0;
-
-    private static final int DEFAULT_X_DIRECTION = -1;
-    private static final int DEFAULT_Y_DIRECTION = 1;
-
-    private static double strength = DEFAULT_STRENGTH;
-    private static int xDirection = DEFAULT_X_DIRECTION;
-    private static int yDirection = DEFAULT_Y_DIRECTION;
-
-    private static Path file;
+    private Path file;
+    private Properties saved;
 
     private ParallaxConfig() {
+        reset();
     }
 
-    public static void resetToDefaults() {
-    strength = DEFAULT_STRENGTH;
-    xDirection = DEFAULT_X_DIRECTION;
-    yDirection = DEFAULT_Y_DIRECTION;
-    save();
+    public void reset() {
+        enabled = true;
+        strength = 1;
+        xDirection = -1;
+        yDirection = 1;
     }
 
-    public static void load(Path configDir) {
-        file = configDir.resolve("parallaxpanorama.properties");
-
+    public void load(Path directory) {
+        file = directory.resolve("parallaxpanorama.properties");
+        reset();
         if (!Files.exists(file)) {
+            saved = null;
             save();
             return;
         }
 
-        Properties properties = new Properties();
-
-        try (InputStream input = Files.newInputStream(file)) {
-            properties.load(input);
-
-            strength = clamp(Double.parseDouble(
-                    properties.getProperty(
-                            KEY_STRENGTH,
-                            Double.toString(DEFAULT_STRENGTH)
-                    )
-            ));
-
-            xDirection = parseDirection(
-                    properties.getProperty(
-                            KEY_X_DIRECTION,
-                            Integer.toString(DEFAULT_X_DIRECTION)
-                    ),
-                    DEFAULT_X_DIRECTION
-            );
-
-            yDirection = parseDirection(
-                    properties.getProperty(
-                            KEY_Y_DIRECTION,
-                            Integer.toString(DEFAULT_Y_DIRECTION)
-                    ),
-                    DEFAULT_Y_DIRECTION
-            );
-
-        } catch (IOException | NumberFormatException ignored) {
-            strength = DEFAULT_STRENGTH;
-            xDirection = DEFAULT_X_DIRECTION;
-            yDirection = DEFAULT_Y_DIRECTION;
+        Properties values = new Properties();
+        try (var input = Files.newInputStream(file)) {
+            values.load(input);
+            enabled = !"false".equalsIgnoreCase(values.getProperty("enabled"));
+            xDirection = direction(values.getProperty("x_direction"), xDirection);
+            yDirection = direction(values.getProperty("y_direction"), yDirection);
+            double value = Double.parseDouble(values.getProperty("strength", "1"));
+            if (Double.isFinite(value)) {
+                strength = Math.clamp(value, 0, MAX_STRENGTH);
+            }
+        } catch (IOException | IllegalArgumentException error) {
+            warn(error);
         }
+        saved = settings();
     }
 
-    public static void save() {
-        if (file == null) {
-            return;
-        }
+    private static int direction(String value, int fallback) {
+        if ("-1".equals(value)) return -1;
+        if ("1".equals(value)) return 1;
+        return fallback;
+    }
 
-        Properties properties = new Properties();
+    private Properties settings() {
+        Properties values = new Properties();
+        values.setProperty("enabled", Boolean.toString(enabled));
+        values.setProperty("strength", Double.toString(strength));
+        values.setProperty("x_direction", Integer.toString(xDirection));
+        values.setProperty("y_direction", Integer.toString(yDirection));
+        return values;
+    }
 
-        properties.setProperty(
-                KEY_STRENGTH,
-                Double.toString(strength)
-        );
-
-        properties.setProperty(
-                KEY_X_DIRECTION,
-                Integer.toString(xDirection)
-        );
-
-        properties.setProperty(
-                KEY_Y_DIRECTION,
-                Integer.toString(yDirection)
-        );
+    public void save() {
+        Properties current = settings();
+        if (current.equals(saved)) return;
 
         try {
             Files.createDirectories(file.getParent());
-
-            try (OutputStream output = Files.newOutputStream(file)) {
-                properties.store(
-                        output,
-                        "Parallax Panorama configuration"
-                );
+            try (var output = Files.newOutputStream(file)) {
+                current.store(output, "Parallax Panorama");
             }
-
-        } catch (IOException ignored) {
+            saved = current;
+        } catch (IOException error) {
+            warn(error);
         }
     }
 
-    public static double getStrength() {
-        return strength;
-    }
-
-    public static void setStrength(double value) {
-        strength = clamp(value);
-        save();
-    }
-
-    public static double getDefaultStrength() {
-        return DEFAULT_STRENGTH;
-    }
-
-    public static double getMinStrength() {
-        return MIN_STRENGTH;
-    }
-
-    public static double getMaxStrength() {
-        return MAX_STRENGTH;
-    }
-
-    public static int getXDirection() {
-        return xDirection;
-    }
-
-    public static int getYDirection() {
-        return yDirection;
-    }
-
-    public static void toggleXDirection() {
-        xDirection *= -1;
-        save();
-    }
-
-    public static void toggleYDirection() {
-        yDirection *= -1;
-        save();
-    }
-
-    private static int parseDirection(String value, int fallback) {
-        try {
-            return Integer.parseInt(value) < 0 ? -1 : 1;
-        } catch (NumberFormatException ignored) {
-            return fallback;
-        }
-    }
-
-    private static double clamp(double value) {
-        return Math.max(
-                MIN_STRENGTH,
-                Math.min(MAX_STRENGTH, value)
-        );
+    private static void warn(Exception error) {
+        System.getLogger("Parallax Panorama").log(System.Logger.Level.WARNING, error.getMessage(), error);
     }
 }

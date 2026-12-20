@@ -1,116 +1,87 @@
 package com.example.parallaxpanorama.client;
 
 import com.example.parallaxpanorama.config.ParallaxConfig;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 public final class ParallaxConfigScreen extends Screen {
-
+    private static final ParallaxConfig CONFIG = ParallaxConfig.INSTANCE;
     private final Screen parent;
+    private Component hint;
+    private int top;
 
     public ParallaxConfigScreen(Screen parent) {
         super(Component.translatable("screen.parallaxpanorama.title"));
         this.parent = parent;
     }
 
+    private static Component label(String key) {
+        return Component.translatable("option.parallaxpanorama." + key);
+    }
+
     @Override
     protected void init() {
-        int center = width / 2;
-        int centerY = height / 2;
+        int w = Math.min(260, width - 16);
+        int x = (width - w) / 2;
+        int half = (w - 4) / 2;
+        top = (height - 160) / 2;
 
-        int sliderWidth = 220;
-        int buttonWidth = 200;
+        addRenderableWidget(CycleButton.onOffBuilder(CONFIG.enabled)
+                .create(x, top + 32, w, 20, label("enabled"), (button, enabled) -> {
+                    CONFIG.enabled = enabled;
+                    updateHint();
+                }));
+        addRenderableWidget(new StrengthSlider(x, top + 56, w));
+        Component reverse = label("reverse");
+        Component normal = label("normal");
+        addRenderableWidget(CycleButton.booleanBuilder(reverse, normal, CONFIG.xDirection > 0)
+                .create(x, top + 80, w, 20, label("invert_x"),
+                        (button, inverted) -> CONFIG.xDirection = inverted ? 1 : -1));
+        addRenderableWidget(CycleButton.booleanBuilder(reverse, normal, CONFIG.yDirection < 0)
+                .create(x, top + 104, w, 20, label("invert_y"),
+                        (button, inverted) -> CONFIG.yDirection = inverted ? -1 : 1));
 
-        int sliderX = center - sliderWidth / 2;
-        int buttonX = center - buttonWidth / 2;
-
-        addRenderableWidget(
-                new StrengthSlider(
-                        sliderX,
-                        centerY - 65,
-                        sliderWidth,
-                        20
-                )
-        );
-
-        addRenderableWidget(
-                Button.builder(
-                        getXDirectionText(),
-                        button -> {
-                            ParallaxConfig.toggleXDirection();
-                            button.setMessage(getXDirectionText());
-                        }
-                ).bounds(
-                        buttonX,
-                        centerY - 35,
-                        buttonWidth,
-                        20
-                ).build()
-        );
-
-        addRenderableWidget(
-                Button.builder(
-                        getYDirectionText(),
-                        button -> {
-                            ParallaxConfig.toggleYDirection();
-                            button.setMessage(getYDirectionText());
-                        }
-                ).bounds(
-                        buttonX,
-                        centerY - 10,
-                        buttonWidth,
-                        20
-                ).build()
-        );
-
-        addRenderableWidget(
-                Button.builder(
-                        Component.translatable("option.parallaxpanorama.reset"),
-                        button -> {
-                            ParallaxConfig.resetToDefaults();
-                            minecraft.gui.setScreen(
-                                    new ParallaxConfigScreen(parent)
-                            );
-                        }
-                ).bounds(
-                        buttonX,
-                        centerY + 20,
-                        buttonWidth,
-                        20
-                ).build()
-        );
-
-        addRenderableWidget(
-                Button.builder(
-                        Component.translatable("gui.done"),
-                        button -> onClose()
-                ).bounds(
-                        buttonX,
-                        centerY + 50,
-                        buttonWidth,
-                        20
-                ).build()
-        );
+        addRenderableWidget(Button.builder(label("reset"), button -> {
+            CONFIG.reset();
+            rebuildWidgets();
+        }).bounds(x, top + 140, half, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
+                .bounds(x + w - half, top + 140, half, 20).build());
+        updateHint();
     }
 
-    private Component getXDirectionText() {
-        String direction = ParallaxConfig.getXDirection() > 0 ? "+" : "-";
-
-        return Component.translatable(
-                "option.parallaxpanorama.x_direction",
-                direction
-        );
+    private void updateHint() {
+        if (!CONFIG.enabled) hint = label("disabled");
+        else if (CONFIG.strength == 0) hint = label("zero");
+        else hint = label(minecraft.level == null ? "preview" : "menu");
     }
 
-    private Component getYDirectionText() {
-        String direction = ParallaxConfig.getYDirection() > 0 ? "+" : "-";
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        if (minecraft.level == null) {
+            extractPanorama(graphics, delta);
+            extractTransparentBackground(graphics);
+        } else {
+            super.extractBackground(graphics, mouseX, mouseY, delta);
+        }
+    }
 
-        return Component.translatable(
-                "option.parallaxpanorama.y_direction",
-                direction
-        );
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        graphics.centeredText(font, title, width / 2, top, 0xFFFFFFFF);
+        graphics.centeredText(font, hint, width / 2, top + 15, 0xFFE0E0E0);
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+    }
+
+    @Override
+    public void removed() {
+        CONFIG.save();
+        super.removed();
     }
 
     @Override
@@ -118,45 +89,22 @@ public final class ParallaxConfigScreen extends Screen {
         minecraft.gui.setScreen(parent);
     }
 
-    private static final class StrengthSlider extends AbstractSliderButton {
-
-        private StrengthSlider(int x, int y, int width, int height) {
-            super(
-                    x,
-                    y,
-                    width,
-                    height,
-                    Component.empty(),
-                    (ParallaxConfig.getStrength() - ParallaxConfig.getMinStrength())
-                            / (ParallaxConfig.getMaxStrength() - ParallaxConfig.getMinStrength())
-            );
-
+    private final class StrengthSlider extends AbstractSliderButton {
+        StrengthSlider(int x, int y, int width) {
+            super(x, y, width, 20, Component.empty(), CONFIG.strength / ParallaxConfig.MAX_STRENGTH);
             updateMessage();
         }
 
         @Override
         protected void updateMessage() {
-            int percent = (int) Math.round(getStrength() * 100.0);
-
-            setMessage(
-                    Component.translatable(
-                            "option.parallaxpanorama.strength",
-                            percent
-                    )
-            );
+            setMessage(Component.translatable("option.parallaxpanorama.strength",
+                    Math.round(value * ParallaxConfig.MAX_STRENGTH * 100)));
         }
 
         @Override
         protected void applyValue() {
-            ParallaxConfig.setStrength(getStrength());
-        }
-
-        private double getStrength() {
-            return ParallaxConfig.getMinStrength()
-                    + value * (
-                    ParallaxConfig.getMaxStrength()
-                            - ParallaxConfig.getMinStrength()
-            );
+            CONFIG.strength = Math.round(value * ParallaxConfig.MAX_STRENGTH * 100) / 100.0;
+            updateHint();
         }
     }
 }

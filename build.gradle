@@ -1,49 +1,81 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.17.21'
+    id 'net.fabricmc.fabric-loom' version '1.20.2' apply false
     id 'maven-publish'
 }
 
+def mc = project.minecraft_version
+def menus = ['1.21.11': 'cLkYaVuL', '26.1': 'ZJ6YTrMY', '26.2': 'tYTaNv6M',
+             '26.3': 'l3vdx2pJ', '26.4': 'YGfRZrvk']
+if (!menus.containsKey(mc)) throw new GradleException("Unsupported Minecraft version: $mc")
+def legacy = mc == '1.21.11'
+def javaLevel = legacy ? 21 : 25
+layout.buildDirectory = layout.projectDirectory.dir("build/$mc")
+apply plugin: (legacy ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom')
+
 version = project.mod_version
 group = project.maven_group
-
-base {
-    archivesName = project.archives_base_name
-}
+base.archivesName = "${project.archives_base_name}-mc${mc}"
 
 repositories {
-    maven {
-        name = "Fabric"
-        url = "https://maven.fabricmc.net/"
-    }
-    maven {
-        name = "Modrinth"
-        url = "https://api.modrinth.com/maven"
-    }
+    maven { url = "https://api.modrinth.com/maven" }
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    compileOnly "maven.modrinth:mOgUt4GM:${project.modmenu_version}"
+    minecraft "com.mojang:minecraft:$mc"
+    def loader = "net.fabricmc:fabric-loader:${project.loader_version}"
+    def menu = "maven.modrinth:mOgUt4GM:${menus[mc]}"
+    if (legacy) {
+        mappings loom.officialMojangMappings()
+        modImplementation loader
+        modCompileOnly menu
+    } else {
+        implementation loader
+        compileOnly menu
+    }
+}
+
+// Keep one screen implementation across the three generations of the GUI API.
+if (legacy || mc == '26.1' || mc == '26.4') {
+    def adaptSources = tasks.register('adaptSources', Sync) {
+        inputs.property('minecraft', mc)
+        from 'src/main/java'
+        into layout.buildDirectory.dir('generated/sources/compat')
+        filesMatching('**/ParallaxConfigScreen.java') {
+            filter { String line ->
+                if (mc == '26.4') {
+                    return line.replace(', int mouseX, int mouseY, float delta', '')
+                            .replace(', mouseX, mouseY, delta', '')
+                            .replace('extractPanorama(graphics, delta)', 'extractPanorama(graphics)')
+                }
+                line = line.replace('minecraft.gui.setScreen', 'minecraft.setScreen')
+                if (!legacy) return line
+                return line.replace('GuiGraphicsExtractor', 'GuiGraphics')
+                        .replace('extractRenderState', 'render')
+                        .replace('extractBackground', 'renderBackground')
+                        .replace('extractPanorama', 'renderPanorama')
+                        .replace('extractTransparentBackground', 'renderTransparentBackground')
+                        .replace('centeredText', 'drawCenteredString')
+            }
+        }
+    }
+    sourceSets.main.java.setSrcDirs([adaptSources])
 }
 
 processResources {
-    inputs.property "version", project.version
+    def props = [version: project.version, minecraft: mc, javaLevel: javaLevel]
+    inputs.properties(props)
     filteringCharset = "UTF-8"
-
-    filesMatching("fabric.mod.json") {
-        expand "version": project.version
-    }
+    filesMatching(["fabric.mod.json", "parallaxpanorama.mixins.json"]) { expand props }
 }
 
 java {
     withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_25
-    targetCompatibility = JavaVersion.VERSION_25
+    sourceCompatibility = JavaVersion.toVersion(javaLevel)
+    targetCompatibility = JavaVersion.toVersion(javaLevel)
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
-    options.release = 25
+    options.release = javaLevel
+    options.debugOptions.debugLevel = 'source,lines'
 }
